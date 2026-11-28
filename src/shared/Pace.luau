@@ -216,6 +216,6 @@ Pace.results = {
 	mvpPerAssist = 1.5, -- ... and this per assist
 }
 
-Pace.sounds = { whoosh = "", pickup = "", dash = "", overtimeMusic = "", unlock = "", announcer = "" } -- empty until you have licensed ids
+Pace.sounds = { alarm = "", boom = "", pop = "", gold = "", whoosh = "", pickup = "", dash = "", overtimeMusic = "", unlock = "", announcer = "" } -- empty until you have licensed ids
 
 return Pace

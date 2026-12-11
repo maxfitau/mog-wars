@@ -1,3 +1,51 @@
+# Progression + weapons update: what you are looking for (read this first)
+Needs playtest (written without Studio; five agents built the pieces in separate files and the integrator merged them; no Luau runtime was available, so run every `tests/*.test.luau` with `luau` first).
+Use the debug commands (only for your user id, Studio only): `/mog weapons` (one of each), `/mog weapon <id>` (a duplicate adds a star), `/mog chest`, `/mog unequip`, `/mog event 3`, `/mog eventstop`, `/mog season winter`, `/mog leaguewin 2`, `/mog leaguechest`, `/mog reset`.
+1. **Small servers:** MaxPlayers 8 (also set it in Creator Hub), Moglings fill each team to 4.
+2. **War Chest:** after a war the chest opens with the aura, a weapon (odds shown: 62 / 27 / 8 / 2.5 / 0.5) and a reveal; a duplicate adds a star. Gold supply crates and every 5th achievement also give a weapon.
+3. **Weapon Index (B or the pill under the minimap):** all nine in a grid, silhouettes for unfound ones, stars, EQUIP / UNEQUIP. Rejoin and check the collection and the equipped weapon were saved.
+4. **Each weapon (equip, then use the Shove button / key):** Jawline Hammer, Mewing Fan, Sigma Shades (hits on the return), Rizz Rose, Glow-Up Mist, Mirror Shield (reflects shoves), Protein Shaker, Main Character Mic, Gigachad Gauntlet (hold to charge). Power is the same for every rarity; only visuals and sounds differ. Moglings carry Common or Rare weapons and use them now and then. With no weapon equipped Shove works as before.
+5. **Weekly event:** `/mog event 3`: gold pill "LIVE", banner, 2x aura, a meteor about every 90 s (it works outside a war), a one-off reward with a weapon; the pill counts down to Saturday 18:00 UTC the rest of the week (tap it for the card).
+6. **Season:** NPC Village shows snow and lights in Winter (`SeasonConfig.current`); the season name is on the event card. **League:** wars won per team this week on the card; `/mog leaguechest` tests the Monday chest and the "League Champion" title.
+7. **Quests:** key J: War, Daily (3) and Weekly (5) tabs with progress; completing pays aura and sometimes a weapon, once; resets at 00:00 UTC (weekly Monday). **Streak:** day 7 gives a guaranteed Rare weapon.
+8. **Reactions:** winners strike a smug pose with sunglasses for about 2.5 s on a capture; players who fall into the clouds flail, cry and show "NOOO".
+9. **Season Pass** is OFF (`Features.seasonPass`); turn it on to test the 20-tier free track.
+**Check first:** overlaps in the right column on a phone-sized screen (minimap, event pill, Weapons pill), weapon models in the hand, the Rizz Rose pull and the Glow-Up Mist slide (client tricks), the weekly quest "collect weapons" was left out, and the DataStore league/weekly stores only run in a live server.
+
+---
+# Minimap redo and audio pass: what you are looking for (read this first)
+Needs playtest (written without Studio).
+1. **Minimap:** top right, level with the mission bar's row, up to 260 px with a gold border: island blobs in the owner's colour (white = neutral) each with a ring in its tier colour (gold / blue / purple), team-coloured squares in the corners, white diamond flags, a white arrow for you turning with the camera, team dots, a pulsing dashed yellow ring on your mission territory, a meteor icon and crate icons. No blank squares anywhere. The map-control bar sits above it with a drawn crown. "M - tap to expand" under it, then MUSIC and SFX toggles.
+2. **Big map:** M or tap: centred, names under each island, CHUD CHAMBERS marked beside Gigachad Gate. You can still walk.
+3. **Audio:** every sound id is in `src/shared/Sounds.luau` and ALL are empty, so the game is silent and error free. Fill them in (Roblox's own audio library in the Creator Store), then check the Output after 6 seconds: "[mog-wars] sound audit: N ids set, M failed to load, K have no id yet: ...". Sounds that failed are printed as "sound FAILED to load". Music is calm on the islands and intense in the last minute; the capture tick rises in pitch; aura pings rise along a streak; the ambient loops are 3D per island.
+**Check:** the minimap does not touch the mission bar or the top-centre tiles on a phone-sized screen.
+
+---
+# Airship taxis: what you are looking for (read this first)
+Needs playtest (written without Studio).
+1. Each spawn island has a wooden dock (gold ring, sign "AIRSHIP: Gigachad Gate") beside the island, with a cream airship hovering over it: a wooden gondola, a fat balloon with a band in the team colour, a banner, a lantern and a spinning propeller.
+2. Hold the prompt: "All aboard!", after 3 seconds the ship lifts, flies over the clouds and lands at your team's dock on the Gate plaza (about 15 seconds); you are carried on the deck and set down on the pad ("Landed!"). The Gate dock's sign says "AIRSHIP: Home island" and flies you back.
+3. Several players board together (up to 6). While it flies both signs say "Airship is away...".
+4. Check: riders cannot fall off, the landing pad is not blocked, nothing else (lifts, ziplines, launch pads) fights it.
+**Tune:** `Pace.taxi` (speed, cruise height, seats, countdown).
+
+---
+# Bog hero brain, hit-stop and rank-up moment: what you are looking for (read this first)
+Needs playtest (written without Studio).
+1. Brainrot Bog's brain: dark grooves between the lobes, red veins, glowing cyan, yellow and green neurons (a few with lights), slime puddles and drips round the foot. The inside is unchanged.
+2. A MEGA or ULTRA crit zooms the camera in for a quarter of a second; a RANK UP flashes gold and stretches the view wide for a moment (then everything returns).
+**Still not built:** music, sound effects (no licensed ids), airship taxis, tank mode, real slow motion (Roblox cannot slow other players), phone haptics.
+
+---
+# HUD declutter, AFK, pacing: what you are looking for (read this first)
+Needs playtest (written without Studio). See `docs/HUD_LAYOUT.md` for the slot map.
+1. Top centre: tiles + timer only. Directly below: ONE line (mission bar, or a banner for 3 s replacing it). Meteor warnings, RANK UP, MEGA MOG all share that line, never stacked.
+2. Entering a territory shows a small card for 1.5 s just below the mission bar, only on a real new entry. Unlock and achievement cards wait their turn.
+3. Left: aura box, a small "Quests 0/3" pill (tap to open), the combo counter beside it, aura pop-ups (max 3) underneath. Right: a smaller minimap. The middle of the screen stays clear. No "MOST AURA" banner; the leader wears the tag in the world.
+4. AFK after 30 s idle: tag over the head, no passive ticks, cannot hold a flag; back at your island after 3 minutes.
+5. Pacing (active): Rookie about 1 min, Sigma 10 min, Chadlite 30 min, Chad 1 hr, Gigachad 3 hr, Mog God I about 72 hr. An idle player stops at Rookie X after about an hour. `python3 tools/pacing_sim.py` prints the model; `luau tests/Pacing.test.luau` checks it.
+
+---
 # Visual pass, Brainrot Bog, Cooked Canyon, spawn islands: what you are looking for (read this first)
 Needs playtest (written without Studio).
 1. **Bog:** moss patches over the mud, boardwalks toward the brain from the north-west and south-east with green lanterns, reeds and frogs by the ponds, glowing green, magenta and cyan mushrooms, hanging moss on the dead trees, green glows with fireflies. The brain is no longer shiny plastic.

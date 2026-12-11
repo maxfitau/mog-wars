@@ -7,7 +7,7 @@ local Features = require(game:GetService("ReplicatedStorage"):WaitForChild("Shar
 -- Only the screens for switched-on features are loaded (see src/shared/Features.luau). The HUD is three things:
 -- aura and rank (top left), the war timer and team scores with the capture bar (top centre), and the shove button
 -- (bottom right). The shop and the daily reward are the only other screens.
-local order = { "AuraHud", "WarHud", "CaptureHud", "ShoveController", "PopupController", "ResultsHud", "TutorialHint", "SignFader" }
+local order = { "SoundController", "AuraHud", "WarHud", "CaptureHud", "ShoveController", "PopupController", "ResultsHud", "TutorialHint", "SignFader" }
 local function add(name: string, on: boolean)
 	if on then
 		table.insert(order, name)
@@ -22,6 +22,13 @@ add("EventController", Features.events)
 add("TerritoryBanner", true)
 add("FlagVisuals", true)
 add("MoodController", true)
+add("ActivityPing", true)
+add("WeaponController", Features.weapons)
+add("WeaponIndex", Features.weapons)
+add("EventCountdown", Features.weeklyEvents)
+add("ReactionController", Features.reactions)
+add("QuestBoard", Features.dailyQuests)
+add("SeasonPassHud", Features.seasonPass)
 add("MinimapHud", true)
 add("QuestPanel", true)
 add("AchievementCards", true)
@@ -45,7 +52,7 @@ type Controller = { init: () -> (), start: () -> () }
 local loaded: { { name: string, controller: Controller } } = {}
 for _, name in order do
 	local ok, result = pcall(function()
-		return require(Controllers:WaitForChild(name))
+		return require(Controllers:WaitForChild(name, 10) :: ModuleScript)
 	end)
 	if ok then
 		table.insert(loaded, { name = name, controller = result :: Controller })
@@ -53,17 +60,29 @@ for _, name in order do
 		warn(("[mog-wars] FAILED to load %s: %s"):format(name, tostring(result)))
 	end
 end
+-- each controller starts on its own thread, so one that waits on something that never arrives cannot block the HUD
+local pendingInit = #loaded
 for _, entry in loaded do
-	local ok, err = pcall(entry.controller.init)
-	if not ok then
-		warn(("[mog-wars] FAILED in %s.init: %s"):format(entry.name, tostring(err)))
-	end
+	task.spawn(function()
+		local ok, err = pcall(entry.controller.init)
+		if not ok then
+			warn(("[mog-wars] FAILED in %s.init: %s"):format(entry.name, tostring(err)))
+		end
+		pendingInit -= 1
+	end)
+end
+local waited = 0
+while pendingInit > 0 and waited < 8 do
+	task.wait(0.1)
+	waited += 0.1
 end
 for _, entry in loaded do
-	local ok, err = pcall(entry.controller.start)
-	if not ok then
-		warn(("[mog-wars] FAILED in %s.start: %s"):format(entry.name, tostring(err)))
-	end
+	task.spawn(function()
+		local ok, err = pcall(entry.controller.start)
+		if not ok then
+			warn(("[mog-wars] FAILED in %s.start: %s"):format(entry.name, tostring(err)))
+		end
+	end)
 end
 
 print(("[mog-wars] client started (%d of %d screens loaded)"):format(#loaded, #order))

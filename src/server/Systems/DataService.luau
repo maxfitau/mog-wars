@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local ProfileStore = require(script.Parent.Parent:WaitForChild("Lib"):WaitForChild("ProfileStore"))
+local WeaponCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WeaponCatalog"))
 local Levels = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Levels"))
 local RankRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RankRules"))
 local BoxRoll = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("BoxRoll"))
@@ -42,7 +43,7 @@ end
 -- DailyReady (bool), DailyDay (the streak day the next claim would be), BarracksPending (points waiting).
 local function syncRewards(player: Player, data: PlayerData.Data)
 	local now = os.time()
-	local ready, day = StreakRules.preview(data.streakDay, data.lastClaimDay, PlayerData.dayNumber(now), #Config.dailyStreak.rewards)
+	local ready, day = StreakRules.preview(data.streakDay, data.lastClaimDay, PlayerData.dayNumber(now), #Config.dailyStreak.auraRewards)
 	player:SetAttribute("DailyReady", ready)
 	player:SetAttribute("DailyDay", day)
 	player:SetAttribute("BarracksPending", if Features.barracks then BarracksRules.pending(now, data.barracksSince, data.rank, Config.barracks) else 0)
@@ -92,6 +93,18 @@ local function syncCosmetics(player: Player, data: PlayerData.Data)
 	for _, slot in CosmeticCatalog.slots do
 		player:SetAttribute("Equip_" .. slot, data.equipped[slot] or "")
 	end
+end
+
+-- Mirror the weapon collection: "Collection" (id:stars,...), "Weapon" (the equipped id) and "WeaponStars" (its stars).
+local function syncWeapons(player: Player, data: PlayerData.Data)
+	player:SetAttribute("Collection", WeaponCatalog.encode(data.collection))
+	local equipped = data.equippedWeapon
+	if equipped ~= "" and not data.collection[equipped] then
+		equipped = ""
+		data.equippedWeapon = ""
+	end
+	player:SetAttribute("Weapon", equipped)
+	player:SetAttribute("WeaponStars", if equipped ~= "" then data.collection[equipped] else 0)
 end
 
 -- Mirror this week's season points (all factions together) to the "SeasonPoints" attribute.
@@ -160,6 +173,7 @@ local function load(player: Player)
 	syncCosmetics(player, profile.Data :: any)
 	syncSeason(player, profile.Data :: any)
 	syncReveal(player, profile.Data :: any)
+	syncWeapons(player, profile.Data :: any)
 end
 
 -- The live save table for a player, or nil while loading or after they leave.
@@ -388,6 +402,10 @@ function DataService.auraMultiplier(player: Player): number
 	if Workspace:GetAttribute("Overtime") == true then
 		multiplier *= Pace.overtime.auraMultiplier
 	end
+	local boost = Workspace:GetAttribute("EventAuraMultiplier") -- a weekly event (Meteor Storm Saturday: 2)
+	if type(boost) == "number" and boost > 1 and boost <= 5 then
+		multiplier *= boost
+	end
 	local until_ = player:GetAttribute("MainCharacterUntil")
 	if type(until_) == "number" and until_ > Workspace:GetServerTimeNow() then
 		multiplier *= Pace.pickups.mainCharacterAuraMultiplier
@@ -402,7 +420,7 @@ local auraRemainder: { [Player]: number } = setmetatable({}, { __mode = "k" }) :
 -- the +1 ticks, the territory bonus and trickle, and the daily reward. Overtime and Main Character Mode (both off in
 -- the simple game) can multiply it. Returns the aura shown to the player (after any multiplier), or 0 if data is not
 -- loaded. A new rank is announced with a "rankup" pop-up.
-function DataService.addAura(player: Player, aura: number, alreadyScaled: boolean?): number
+function DataService.addAura(player: Player, aura: number, alreadyScaled: boolean?, plain: boolean?, fixed: boolean?): number
 	local data = DataService.get(player)
 	if not data or aura ~= aura or aura <= 0 or aura == math.huge then
 		return 0
@@ -410,13 +428,16 @@ function DataService.addAura(player: Player, aura: number, alreadyScaled: boolea
 	-- BIG NUMBERS: every level multiplies all income (Levels.multiplier), so every reward is "N seconds of current income".
 	-- Values that already come from the war tally (stolen orbs, bounty) pass alreadyScaled=true so they are not scaled twice.
 	local levelMultiplier = if alreadyScaled then 1 else Levels.multiplier(player:GetAttribute("Level") :: any or 0)
-	local base = math.floor(aura * DataService.auraMultiplier(player) * levelMultiplier + 0.5)
+	-- `fixed` rewards ("N seconds of income" for a quest, league, weekly or meteor prize) skip the event, overtime and Main Character boosts
+	local base = math.floor(aura * (if fixed == true then 1 else DataService.auraMultiplier(player)) * levelMultiplier + 0.5)
 	local shown = base
 	-- combo (captures, shoves, orbs and stashes close together) and crits (MEGA MOG! x5, ULTRA MOG! x10) multiply the gain
 	local comboValue = player:GetAttribute("ComboMult")
 	local multiplier = if type(comboValue) == "number" and comboValue > 1 then comboValue else 1
 	local critTier: string? = nil
-	if base >= Pace.crit.minAura then
+	if plain == true or fixed == true then
+		multiplier = 1 -- the small "just for being here" ticks never combo or crit, so passive aura stays small and readable
+	elseif base >= Pace.crit.minAura then
 		local roll = math.random()
 		if roll < Pace.crit.ultraChance then
 			critTier = "ultra"
@@ -481,6 +502,63 @@ function DataService.debugSetLevel(player: Player, level: number)
 	player:SetAttribute("Aura", data.aura)
 	player:SetAttribute("Level", level)
 	player:SetAttribute("Rank", data.rank)
+end
+
+-- STUDIO DEBUG ONLY: reset a player's saved test data (aura, level, rank, stashes, counters) to a brand new player.
+function DataService.debugReset(player: Player)
+	local data = DataService.get(player)
+	if not data then
+		return
+	end
+	local fresh: any = PlayerData.template()
+	for key, value in fresh do
+		(data :: any)[key] = value
+	end
+	player:SetAttribute("Aura", 0)
+	player:SetAttribute("Level", 0)
+	player:SetAttribute("Rank", 1)
+	player:SetAttribute("StashesFound", 0)
+end
+
+local grantedRemote: RemoteEvent? = nil -- (set in init)
+
+-- WEAPONS. Give a player one copy of a weapon (a new weapon = 1 star, a duplicate adds a star, up to 5). Fires "WeaponGranted"
+-- (id, stars, isNew, source) to that player's client for the reveal. Returns (isNew, stars), or (false, 0) if not allowed.
+function DataService.grantWeapon(player: Player, id: string, source: string?): (boolean, number)
+	local data = DataService.get(player)
+	if not data or WeaponCatalog.byId[id] == nil then
+		return false, 0
+	end
+	local isNew, stars = PlayerData.addWeapon(data, id)
+	syncWeapons(player, data)
+	if grantedRemote and stars > 0 then
+		grantedRemote:FireClient(player, id, stars, isNew, source or "")
+	end
+	return isNew, stars
+end
+
+-- Roll a weapon from a source's odds (WeaponCatalog.odds) and give it. Returns the weapon id, whether it is new, and its stars.
+function DataService.rollWeapon(player: Player, source: string): (string?, boolean, number)
+	local weapon = WeaponCatalog.roll(source, math.random)
+	local isNew, stars = DataService.grantWeapon(player, weapon.id, source)
+	if stars == 0 then
+		return nil, false, 0
+	end
+	return weapon.id, isNew, stars
+end
+
+-- Equip a weapon you own ("" = plain Shove). Returns true if it was applied.
+function DataService.equipWeapon(player: Player, id: string): boolean
+	local data = DataService.get(player)
+	if not data or type(id) ~= "string" or #id > 40 then
+		return false
+	end
+	if id ~= "" and not data.collection[id] then
+		return false
+	end
+	data.equippedWeapon = id
+	syncWeapons(player, data)
+	return true
 end
 
 -- Something to call when a gain is a crit ("mega" or "ultra"); set by ComboSystem.
@@ -669,7 +747,7 @@ function DataService.claimDaily(player: Player): (boolean, string, string, numbe
 	data.streakDay = day
 	data.lastClaimDay = today
 	syncRewards(player, data)
-	DataService.addAura(player, reward)
+	DataService.addAura(player, reward, false, true, true)
 	return true, "", tostring(reward), day
 end
 
@@ -705,11 +783,37 @@ function DataService.recordCapture(player: Player)
 end
 
 function DataService.init()
+	local folder = ReplicatedStorage:FindFirstChild("Remotes")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "Remotes"
+		folder.Parent = ReplicatedStorage
+	end
+	local granted = Instance.new("RemoteEvent")
+	granted.Name = "WeaponGranted"
+	granted.Parent = folder
+	grantedRemote = granted
+	local equip = Instance.new("RemoteEvent")
+	equip.Name = "EquipWeapon"
+	equip.Parent = folder
+	local lastEquip: { [Player]: number } = {}
+	equip.OnServerEvent:Connect(function(player: Player, id: any)
+		if type(id) ~= "string" or #id > 40 then
+			return -- validate every payload: a string of a sane length
+		end
+		local now = os.clock()
+		if now - (lastEquip[player] or 0) < 1.5 then -- swapping weapons is slow, so it cannot be used to double up with Shove
+			return -- rate limit
+		end
+		lastEquip[player] = now
+		DataService.equipWeapon(player, id) -- ownership is checked in there
+	end)
 	store = ProfileStore.New("MogWarsPlayerData", PlayerData.template() :: any)
 	Players.PlayerAdded:Connect(function(player)
 		task.spawn(load, player)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
+		lastEquip[player] = nil
 		local profile = profiles[player]
 		if profile then
 			profiles[player] = nil

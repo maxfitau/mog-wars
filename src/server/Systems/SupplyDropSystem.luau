@@ -13,9 +13,11 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Sounds = require(Shared:WaitForChild("Sounds"))
 local Pace = require(Shared:WaitForChild("Pace"))
 local Territories = require(Shared:WaitForChild("Territories"))
 local CosmeticCatalog = require(Shared:WaitForChild("CosmeticCatalog"))
+local Events = require(script.Parent.Parent:WaitForChild("Lib"):WaitForChild("Events"))
 local DataService = require(script.Parent:WaitForChild("DataService"))
 local PopupSystem = require(script.Parent:WaitForChild("PopupSystem"))
 local MovementSystem = require(script.Parent:WaitForChild("MovementSystem"))
@@ -73,12 +75,7 @@ local function confetti(position: Vector3)
 	part.Parent = Workspace
 	emitter:Emit(70)
 	Debris:AddItem(part, 3)
-	if Pace.sounds.pop ~= "" then
-		local sound = Instance.new("Sound")
-		sound.SoundId = Pace.sounds.pop
-		sound.Parent = part
-		sound:Play()
-	end
+	Sounds.playAt(part, "drop_open")
 end
 
 local function giveMainCharacter(player: Player, seconds: number)
@@ -116,6 +113,9 @@ local function reward(player: Player, gold: boolean)
 			end
 		end
 		roll = "aura" -- owns them all: a big aura burst instead
+	end
+	if gold then -- a gold crate also holds a free weapon (the client shows the reveal card)
+		DataService.rollWeapon(player, "gold_drop")
 	end
 	if roll == "main" then
 		local seconds = if gold then Pace.drops.goldMainCharacterSeconds else Pace.drops.mainCharacterSeconds
@@ -226,6 +226,7 @@ function SupplyDropSystem.drop(gold: boolean?, position: Vector3?): boolean
 
 	task.spawn(function()
 		fall.Completed:Wait()
+		Sounds.playAt(crate, if isGold then "drop_gold" else "drop_land")
 		-- the balloon floats away
 		TweenService:Create(balloon, TweenInfo.new(4), { Position = balloon.Position + Vector3.new(0, 80, 0), Transparency = 1 }):Play()
 		rope:Destroy()
@@ -273,6 +274,7 @@ function SupplyDropSystem.drop(gold: boolean?, position: Vector3?): boolean
 			watch:Disconnect()
 			confetti(crate.Position + Vector3.new(0, 3, 0))
 			reward(player, isGold)
+			Events.fire(player, "supply", 1) -- the daily quests count opened drops
 			model:Destroy()
 			active -= 1
 		end)

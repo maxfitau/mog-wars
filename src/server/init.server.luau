@@ -8,7 +8,7 @@ local Systems = script:WaitForChild("Systems")
 local Features = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Features"))
 
 -- Only the systems for switched-on features are loaded (see src/shared/Features.luau).
-local order = { "DataService", "PopupSystem", "FriendService", "FactionSystem", "PlaceholderMap", "BotService", "CaptureSystem", "SpawnSystem", "ShoveSystem", "MovementSystem", "StealSystem", "ComboSystem", "QuestSystem", "AchievementSystem", "VoidSystem", "RankVisuals", "StashSystem", "LiftSystem", "MascotSystem" }
+local order = { "DataService", "PopupSystem", "FriendService", "FactionSystem", "PlaceholderMap", "BotService", "CaptureSystem", "SpawnSystem", "ShoveSystem", "MovementSystem", "StealSystem", "ComboSystem", "QuestSystem", "AchievementSystem", "VoidSystem", "RankVisuals", "StashSystem", "LiftSystem", "MascotSystem", "AfkSystem" }
 local function add(name: string, on: boolean)
 	if on then
 		table.insert(order, name)
@@ -22,6 +22,15 @@ add("UnitSystem", Features.units)
 add("ZiplineSystem", Features.ziplines)
 add("AbilitySystem", Features.abilities)
 add("RiftSystem", Features.rifts)
+add("TaxiSystem", Features.airshipTaxis)
+add("WeaponSystem", Features.weapons)
+add("MoglingWeapons", Features.weapons)
+add("WeeklyEventSystem", Features.weeklyEvents)
+add("SeasonThemeSystem", Features.seasonTheme)
+add("LeagueSystem", Features.league)
+add("DailyQuestSystem", Features.dailyQuests)
+add("ReactionSystem", Features.reactions)
+add("SeasonPassSystem", Features.seasonPass)
 add("EventSystem", Features.events)
 add("SupplyDropSystem", Features.supplyDrops)
 add("DebugSystem", Features.debugCommands)
@@ -39,7 +48,7 @@ type System = { init: () -> (), start: () -> () }
 local loaded: { { name: string, system: System } } = {}
 for _, name in order do
 	local ok, result = pcall(function()
-		return require(Systems:WaitForChild(name))
+		return require(Systems:WaitForChild(name, 10) :: ModuleScript)
 	end)
 	if ok then
 		table.insert(loaded, { name = name, system = result :: System })
